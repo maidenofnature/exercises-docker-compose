@@ -31,4 +31,5 @@ jobs:
           curl -fsS http://127.0.0.1:8080/health | grep -F '"status": "ok"'
           python3 -c 'p="app.py"; f=open(p).read().replace("docker-course","edited-demo"); open(p,"w").write(f)'
           docker compose restart api
-          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8080/ | grep edited-demo
+          docker compose up -d --wait
+          curl --retry 5 --retry-all-errors -fsS http://127.0.0.1:8080/ | grep edited-demo
