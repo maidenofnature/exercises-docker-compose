@@ -1,0 +1,9 @@
+services:
+  logger:
+    image: devopsdockeruh/simple-web-service:alpine
+    volumes:
+      - type: bind
+        source: ./log.txt
+        target: /usr/src/app/text.log
+        bind:
+          create_host_path: false
