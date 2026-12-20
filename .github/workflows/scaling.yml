@@ -1,0 +1,52 @@
+name: Compose scaling exercise
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/scaling.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: docker-hy/material-applications
+          sparse-checkout: scaling-exercise
+          persist-credentials: false
+      - name: Run five compute replicas and verify ten responses
+        working-directory: scaling-exercise
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker compose down' EXIT
+          docker compose up -d --scale compute=5
+          docker compose ps
+          test "$(docker compose ps -q compute | wc -l)" -eq 5
+          curl --retry 10 --retry-all-errors --retry-delay 1 -fsS http://localhost:3000/ >/dev/null
+          calculate() {
+            local i=$1
+            curl --max-time 29 -fsS -H 'Host: compute.localtest.me' \
+              -H 'Content-Type: application/json' --data "{\"val1\":$i,\"val2\":$i,\"operation\":\"+\"}" http://127.0.0.1/
+          }
+          for attempt in {1..10}; do
+            if calculate 1 >/dev/null; then break; fi
+            sleep 1
+          done
+          start=$SECONDS
+          pids=()
+          for n in {1..10}; do
+            calculate "$n" > "$RUNNER_TEMP/result-$n" &
+            pids+=("$!")
+          done
+          for p in "${pids[@]}"; do wait "$p"; done
+          elapsed=$((SECONDS - start))
+          for n in {1..10}; do
+            test -s "$RUNNER_TEMP/result-$n"
+            head -c 100 "$RUNNER_TEMP/result-$n"
+            echo
+          done
+          echo "Ten responses in $elapsed seconds"
+          test "$elapsed" -lt 30
